@@ -20,9 +20,7 @@ public class PriceService {
 
     @Transactional(readOnly = true)
     public PriceResponseDTO getApplicablePrice(LocalDateTime applicationDate, Long productId, Long brandId) {
-        return priceRepository.findApplicablePrices(productId, brandId, applicationDate)
-                .stream()
-                .findFirst()
+        return priceRepository.findTopApplicablePrice(productId, brandId, applicationDate)
                 .map(this::toDto)
                 .orElseThrow(() -> new PriceNotFoundException(
                         "No applicable price found for product %d, brand %d at %s"
