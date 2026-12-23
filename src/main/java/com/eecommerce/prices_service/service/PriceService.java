@@ -28,13 +28,13 @@ public class PriceService {
     }
 
     private PriceResponseDTO toDto(Price price) {
-        return new PriceResponseDTO(
-                price.getProductId(),
-                price.getBrandId(),
-                price.getPriceList(),
-                price.getStartDate(),
-                price.getEndDate(),
-                price.getPrice(),
-                price.getCurr());
+        return new PriceResponseDTO()
+                .productId(price.getProductId())
+                .brandId(price.getBrandId())
+                .priceList(price.getPriceList())
+                .startDate(price.getStartDate())
+                .endDate(price.getEndDate())
+                .price(price.getPrice())
+                .currency(price.getCurr());
     }
 }
