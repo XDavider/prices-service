@@ -1,43 +1,42 @@
 package com.eecommerce.prices_service.exception;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-import java.time.LocalDateTime;
+import java.net.URI;
+import java.time.Instant;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(PriceNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handlePriceNotFound(PriceNotFoundException ex) {
-        return buildErrorResponse(HttpStatus.NOT_FOUND, ex.getMessage());
+    public ProblemDetail handlePriceNotFound(PriceNotFoundException ex, HttpServletRequest request) {
+        return buildProblemDetail(HttpStatus.NOT_FOUND, "Price Not Found", ex.getMessage(), request);
     }
 
     @ExceptionHandler({
             MissingServletRequestParameterException.class,
-            MethodArgumentTypeMismatchException.class
+            MethodArgumentTypeMismatchException.class,
+            ConstraintViolationException.class,
+            HandlerMethodValidationException.class
     })
-    public ResponseEntity<ErrorResponse> handleBadRequest(Exception ex) {
-        return buildErrorResponse(HttpStatus.BAD_REQUEST, "Invalid or missing request parameters: " + ex.getMessage());
+    public ProblemDetail handleBadRequest(Exception ex, HttpServletRequest request) {
+        return buildProblemDetail(HttpStatus.BAD_REQUEST, "Invalid Request Parameters", ex.getMessage(), request);
     }
 
-    private ResponseEntity<ErrorResponse> buildErrorResponse(HttpStatus status, String message) {
-        ErrorResponse body = new ErrorResponse(
-                LocalDateTime.now(),
-                status.value(),
-                status.getReasonPhrase(),
-                message);
-        return ResponseEntity.status(status).body(body);
-    }
-
-    private record ErrorResponse(
-            LocalDateTime timestamp,
-            int status,
-            String error,
-            String message) {
+    private ProblemDetail buildProblemDetail(
+            HttpStatus status, String title, String detail, HttpServletRequest request) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(status, detail);
+        problemDetail.setTitle(title);
+        problemDetail.setInstance(URI.create(request.getRequestURI()));
+        problemDetail.setProperty("timestamp", Instant.now());
+        return problemDetail;
     }
 }
