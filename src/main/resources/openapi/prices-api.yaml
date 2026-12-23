@@ -1,0 +1,110 @@
+openapi: 3.0.3
+info:
+  title: Prices Service API
+  version: 2.0.0
+  description: API REST para consultar el precio final (PVP) y la tarifa aplicable a un producto de una cadena en una fecha dada.
+paths:
+  /api/v1/prices:
+    get:
+      tags:
+        - Prices
+      summary: Obtener tarifa y precio aplicable
+      operationId: getPrice
+      parameters:
+        - name: applicationDate
+          in: query
+          required: true
+          description: Fecha y hora de aplicación en formato ISO-8601 (ej. 2020-06-14T16:00:00)
+          schema:
+            type: string
+            format: date-time
+        - name: productId
+          in: query
+          required: true
+          description: Identificador del producto (debe ser mayor que 0)
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: brandId
+          in: query
+          required: true
+          description: Identificador de la cadena (debe ser mayor que 0)
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: Tarifa aplicable encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceResponseDTO'
+        '400':
+          description: Parámetros ausentes o inválidos
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: No existe tarifa aplicable para esa fecha, producto y cadena
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+components:
+  schemas:
+    PriceResponseDTO:
+      type: object
+      required:
+        - productId
+        - brandId
+        - priceList
+        - startDate
+        - endDate
+        - price
+        - currency
+      properties:
+        productId:
+          type: integer
+          format: int64
+          example: 35455
+        brandId:
+          type: integer
+          format: int64
+          example: 1
+        priceList:
+          type: integer
+          format: int32
+          example: 2
+        startDate:
+          type: string
+          format: date-time
+          example: "2020-06-14T15:00:00"
+        endDate:
+          type: string
+          format: date-time
+          example: "2020-06-14T18:30:00"
+        price:
+          type: number
+          example: 25.45
+        currency:
+          type: string
+          example: "EUR"
+    ProblemDetail:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
