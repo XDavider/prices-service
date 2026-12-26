@@ -10,11 +10,16 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.net.URI;
 import java.time.Instant;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(PriceNotFoundException.class)
     public ProblemDetail handlePriceNotFound(PriceNotFoundException ex, HttpServletRequest request) {
@@ -28,6 +33,7 @@ public class GlobalExceptionHandler {
             HandlerMethodValidationException.class
     })
     public ProblemDetail handleBadRequest(Exception ex, HttpServletRequest request) {
+        log.warn("Bad request on {}: {}", request.getRequestURI(), ex.getMessage());
         return buildProblemDetail(HttpStatus.BAD_REQUEST, "Invalid Request Parameters", ex.getMessage(), request);
     }
 
