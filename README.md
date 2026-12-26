@@ -1,29 +1,33 @@
-# Prices Service
+# Prices Service (v2.0.0)
 
-Servicio REST en **Spring Boot** para consultar el precio final (PVP) y la tarifa aplicable a un producto de una cadena (`BRAND_ID`) en una fecha determinada, resolviendo solapamientos mediante prioridad (`PRIORITY`).
+Servicio REST en **Spring Boot** diseñado bajo un enfoque **API-first (OpenAPI 3)** para consultar el precio final (PVP) y la tarifa aplicable a un producto de una cadena (`BRAND_ID`) en una fecha determinada, resolviendo solapamientos por prioridad (`PRIORITY`).
 
 ## Stack Tecnológico
 
 - **Java 21**
-- **Spring Boot 4.2.0** (Spring Web, Spring Data JPA, Validation)
-- **H2 Database** (base de datos relacional en memoria)
-- **Maven** (con Maven Wrapper incluido)
-- **JUnit 5 & MockMvc**
+- **Spring Boot 4.2.0** (Web MVC, Data JPA, Validation, Actuator, Flyway)
+- **OpenAPI Generator 7.28.0** (contrato API-first y generación de `PricesApi` y DTOs)
+- **Flyway** (migraciones SQL versionadas) + **H2 Database** (en memoria)
+- **JUnit 5, MockMvc & JaCoCo 0.8.16** (cobertura de código)
+- **Maven** (con Maven Wrapper ejecutable en Windows, Linux y macOS)
 
-## Arquitectura
+## Arquitectura y Decisiones Técnicas
 
-El proyecto sigue una **arquitectura por capas** dentro del paquete base `com.eecommerce.prices_service`:
+El proyecto sigue una **arquitectura por capas** dentro de `com.eecommerce.prices_service`:
 
-- `controller`: Expone la API REST (`PriceController`).
-- `service`: Lógica de negocio y selección de la tarifa de mayor prioridad (`PriceService`).
-- `repository`: Acceso a datos con Spring Data JPA y consulta JPQL ordenada por prioridad (`PriceRepository`).
-- `model`: Entidad JPA mapeada a la tabla `PRICES` (`Price`).
-- `dto`: Objeto inmutable de respuesta (`PriceResponseDTO`).
-- `exception`: Excepción de negocio (`PriceNotFoundException`) y manejo global de errores (`GlobalExceptionHandler`).
+- **`src/main/resources/openapi/prices-api.yaml`**: contrato OpenAPI 3.0.3 (fuente de verdad). Maven genera automáticamente `PricesApi` y `PriceResponseDTO` en `target/generated-sources/openapi/`.
+- **`controller` (`PriceController`)**: implementa la interfaz generada `PricesApi`.
+- **`service` (`PriceService`)**: lógica de negocio, mapeo a DTO y logs contextualizados con SLF4J.
+- **`repository` (`PriceRepository`)**: consulta JPQL con `ORDER BY p.priority DESC LIMIT 1` que devuelve `Optional<Price>` directamente desde la base de datos (sin cargar filas sobrantes en memoria).
+- **`model` (`Price`)**: entidad JPA mapeada a `PRICES` (Hibernate en modo `validate`).
+- **`exception`**: `PriceNotFoundException` y `GlobalExceptionHandler` devolviendo respuestas homogéneas **`ProblemDetail` (RFC 7807 / RFC 9457)**.
+- **`src/main/resources/db/migration/`**:
+  - `V1__create_prices_table.sql`: esquema e índice compuesto `idx_prices_lookup (PRODUCT_ID, BRAND_ID, START_DATE, END_DATE, PRIORITY DESC)`.
+  - `V2__insert_initial_prices.sql`: carga inicial de los 4 registros de ejemplo.
 
 ## Requisitos y Ejecución
 
-Solo necesitas **Java 21** instalado (Maven viene incluido mediante `mvnw`).
+Solo necesitas **Java 21** instalado.
 
 ### Arrancar la aplicación
 
@@ -37,36 +41,43 @@ En Linux / macOS:
 ./mvnw spring-boot:run
 ```
 
-La aplicación quedará escuchando en `http://localhost:8080` y cargará automáticamente los 4 registros iniciales desde `src/main/resources/data.sql`.
+La aplicación escucha en `http://localhost:8080`.
 
-### Consola H2 (opcional)
+### Endpoints operativos (Actuator) y Consola H2
 
-Con la aplicación arrancada, puedes inspeccionar la tabla `PRICES` en `http://localhost:8080/h2-console`:
-- **JDBC URL:** `jdbc:h2:mem:pricesdb`
-- **User Name:** `sa`
-- **Password:** *(vacío)*
+- **Health:** `http://localhost:8080/actuator/health`
+- **Info:** `http://localhost:8080/actuator/info`
+- **Consola H2:** `http://localhost:8080/h2-console` (`JDBC URL`: `jdbc:h2:mem:pricesdb`, `User`: `sa`, `Password`: vacío)
 
-## Ejecutar los Tests
+## Tests y Cobertura (JaCoCo)
 
+En Windows:
 ```powershell
 .\mvnw.cmd test
 ```
 
-Incluye 8 tests en total:
-- Arranque de contexto (`PricesServiceApplicationTests`).
-- Los **5 escenarios del enunciado** para `productId=35455` y `brandId=1` (`2020-06-14` 10:00, 16:00 y 21:00; `2020-06-15` 10:00; `2020-06-16` 21:00).
-- Validación de errores HTTP `404 Not Found` (sin tarifa aplicable) y `400 Bad Request` (formato de fecha inválido).
+En Linux / macOS:
+```bash
+./mvnw test
+```
+
+- **20 tests en verde** cubriendo:
+  - Los 5 escenarios del enunciado validando **todos** los campos de respuesta (`startDate`, `endDate`, `productId`, `brandId`, `priceList`, `price`, `currency`).
+  - Casos límite de fechas exactas (`startDate`, `endDate`, `endDate + 1s`, fecha anterior a cualquier tarifa).
+  - Validación de parámetros ausentes, fecha mal formada e identificadores inválidos (`<= 0`).
+  - Respuestas `ProblemDetail` (`400` / `404`) y smoke test de `/actuator/health`.
+- **Informe JaCoCo:** se genera en `target/site/jacoco/index.html` (**95% de cobertura global**; **100%** en `controller`, `service` y `exception`).
 
 ## Uso de la API
 
 ### `GET /api/v1/prices`
 
 **Parámetros de consulta (obligatorios):**
-- `applicationDate`: Fecha/hora en formato ISO-8601 (ej. `2020-06-14T16:00:00`)
-- `productId`: Identificador del producto (ej. `35455`)
-- `brandId`: Identificador de la cadena (ej. `1`)
+- `applicationDate`: fecha/hora en formato ISO-8601 (ej. `2020-06-14T16:00:00`)
+- `productId`: identificador del producto (`>= 1`)
+- `brandId`: identificador de la cadena (`>= 1`)
 
-**Ejemplo de petición:**
+**Ejemplo:**
 ```bash
 curl "http://localhost:8080/api/v1/prices?applicationDate=2020-06-14T16:00:00&productId=35455&brandId=1"
 ```
@@ -84,6 +95,6 @@ curl "http://localhost:8080/api/v1/prices?applicationDate=2020-06-14T16:00:00&pr
 }
 ```
 
-**Respuestas de error:**
-- `404 Not Found`: No existe ninguna tarifa aplicable para esa fecha, producto y cadena.
-- `400 Bad Request`: Falta algún parámetro obligatorio o el formato de fecha es inválido.
+**Respuestas de error (`application/problem+json` — `ProblemDetail`):**
+- `400 Bad Request`: parámetros ausentes, formato de fecha inválido o `productId`/`brandId <= 0`.
+- `404 Not Found`: no existe tarifa aplicable para esa fecha, producto y cadena.
